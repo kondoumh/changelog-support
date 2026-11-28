@@ -5,3 +5,16 @@ test/**
 jsconfig.json
 vsc-extension-quickstart.md
 .eslintrc.json
+package-lock.json
+npm-debug.log*
+yarn.lock
+pnpm-lock.yaml
+
+# Keep only runtime files from dayjs package.
+node_modules/dayjs/esm/**
+node_modules/dayjs/locale/**
+node_modules/dayjs/plugin/**
+node_modules/dayjs/README.md
+node_modules/dayjs/CHANGELOG.md
+node_modules/dayjs/index.d.ts
+node_modules/dayjs/locale.json
