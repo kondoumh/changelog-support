@@ -60,3 +60,23 @@ ChageLog image
 	* development:
 	バリデーション機能実装
 ```
+
+## Publishing
+
+This repository supports co-publishing to:
+
+- VS Code Marketplace
+- Open VSX Registry
+
+Automatic publish is configured in [publish-extension.yml](./.github/workflows/publish-extension.yml).
+The workflow builds a VSIX once, then publishes it in separate jobs for each registry.
+
+### Required GitHub Actions secrets
+
+- `VSCE_PAT`: Personal access token for VS Code Marketplace publish
+- `OVSX_PAT`: Personal access token for Open VSX publish
+
+### Trigger
+
+Push a version tag (for example `v0.3.2`) after updating `package.json` version.
+The workflow verifies that tag version and `package.json` version match before publishing.
