@@ -69,6 +69,7 @@ This repository supports co-publishing to:
 - Open VSX Registry
 
 Automatic publish is configured in [publish-extension.yml](./.github/workflows/publish-extension.yml).
+The workflow builds a VSIX once, then publishes it in separate jobs for each registry.
 
 ### Required GitHub Actions secrets
 

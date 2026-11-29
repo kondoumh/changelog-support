@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 - Add GitHub Actions workflow for co-publishing to VS Code Marketplace and Open VSX Registry
+- Split workflow into separate build/publish jobs and publish prebuilt VSIX artifact per registry
 - Add publishing documentation and required secrets for automated release
 
 ## [0.3.1] - 2026-10-15
