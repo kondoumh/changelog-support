@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [0.3.3] - 2026-12-27
 - Add GitHub Actions workflow for co-publishing to VS Code Marketplace and Open VSX Registry
 - Split workflow into separate build/publish jobs and publish prebuilt VSIX artifact per registry
 - Add publishing documentation and required secrets for automated release
@@ -9,6 +9,10 @@
   - support comma-separated function names in `(func1, func2)` lists
   - support continued function lines like `  (func): ...` using the previous bullet filename
   - support go-to-definition from inline references such as `... use in (func_name)`
+
+## [0.3.2] - 2026-11-29
+- Add `.vscodeignore` rules to reduce VSIX package size
+
 
 ## [0.3.1] - 2026-10-15
 - Improve syntax highlighting patterns and scopes for better theme compatibility
