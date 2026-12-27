@@ -25,8 +25,11 @@ jobs:
         run: npm ci
 
       - name: Verify tag and package version match
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "Run this workflow from a v* tag."
+            exit 1
+          fi
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           PACKAGE_VERSION="$(node -p "require('./package.json').version")"
           if [ "$TAG_VERSION" != "$PACKAGE_VERSION" ]; then
@@ -78,3 +81,30 @@ jobs:
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VSIX_NAME: ${{ needs.build.outputs.vsix_name }}
+
+  create-github-release:
+    needs:
+      - build
+      - publish-marketplace
+      - publish-open-vsx
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-vsix
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VSIX_NAME: ${{ needs.build.outputs.vsix_name }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              --verify-tag \
+              "${VSIX_NAME}"

@@ -70,6 +70,7 @@ This repository supports co-publishing to:
 
 Automatic publish is configured in [publish-extension.yml](./.github/workflows/publish-extension.yml).
 The workflow builds a VSIX once, then publishes it in separate jobs for each registry.
+After both registries publish successfully, it creates the GitHub Release with the VSIX attached.
 
 ### Required GitHub Actions secrets
 
