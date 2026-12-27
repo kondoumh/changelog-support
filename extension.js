@@ -7,6 +7,8 @@ const headlinePattern = /^\d{4}-\d{2}-\d{2}(?:\s+\S+)?\s+<[^>]+>\s*$/;
 const bulletLinePattern = /^\s*\*\s+([^\s(:]+)(?:\s*\(([^)]*)\))?/;
 const filenameCompletionPattern = /^\s*\*\s+([^\s(:]*)$/;
 const tokenCompletionPattern = /^\s*\*\s+([^\s(:]+)\s*\(([^)]*)$/;
+const continuedTokenCompletionPattern = /^\s+\(([^)]*)$/;
+const continuedTokenLinePattern = /^\s+\(([^)]*)\)\s*:/;
 const ignoredFilesPattern = "**/{.git,node_modules,dist,build,out,coverage,.vscode-test}/**";
 
 const getDocumentDirectoryUri = (document) => vscode.Uri.file(path.dirname(document.uri.fsPath));
@@ -155,6 +157,99 @@ const flattenDocumentSymbols = (symbols) => {
   return flat;
 };
 
+const getBulletFileToken = (lineText) => {
+  const bulletMatch = lineText.match(bulletLinePattern);
+  if (!bulletMatch) {
+    return null;
+  }
+  return bulletMatch[1];
+};
+
+const findPreviousBulletFileToken = (document, line) => {
+  for (let lineIndex = line; lineIndex >= 0; lineIndex -= 1) {
+    const text = document.lineAt(lineIndex).text;
+    const trimmed = text.trim();
+    if (headlinePattern.test(trimmed)) {
+      return null;
+    }
+
+    const fileToken = getBulletFileToken(text);
+    if (fileToken) {
+      return fileToken;
+    }
+  }
+  return null;
+};
+
+const findFileTokenInContext = (document, line, lineText) => {
+  const directFileToken = getBulletFileToken(lineText);
+  if (directFileToken) {
+    return directFileToken;
+  }
+
+  if (continuedTokenLinePattern.test(lineText)) {
+    return findPreviousBulletFileToken(document, line - 1);
+  }
+
+  return findPreviousBulletFileToken(document, line);
+};
+
+const getTokenAtCursor = (lineText, character) => {
+  const parenthesizedTokenPattern = /\(([^)]*)\)/g;
+  let match = parenthesizedTokenPattern.exec(lineText);
+  while (match) {
+    const inner = match[1];
+    const innerStart = match.index + 1;
+    const parts = inner.split(",");
+    let offset = 0;
+    for (const part of parts) {
+      const leadingWhitespace = part.length - part.trimStart().length;
+      const token = part.trim();
+      const tokenStart = innerStart + offset + leadingWhitespace;
+      const tokenEnd = tokenStart + token.length;
+      if (token && character >= tokenStart && character < tokenEnd) {
+        return token;
+      }
+      offset += part.length + 1;
+    }
+    match = parenthesizedTokenPattern.exec(lineText);
+  }
+  return null;
+};
+
+const getTokenCompletionContext = (document, line, beforeCursor, cursorCharacter) => {
+  const directTokenMatch = beforeCursor.match(tokenCompletionPattern);
+  if (directTokenMatch) {
+    const rawInside = directTokenMatch[2];
+    const segmentRaw = rawInside.includes(",") ? rawInside.split(",").pop() : rawInside;
+    const tokenPrefix = segmentRaw.trim();
+    const leadingWhitespace = segmentRaw.length - segmentRaw.trimStart().length;
+    const replacementStart = cursorCharacter - segmentRaw.length + leadingWhitespace;
+    return {
+      fileToken: directTokenMatch[1],
+      tokenPrefix,
+      replacementStart
+    };
+  }
+
+  const continuedTokenMatch = beforeCursor.match(continuedTokenCompletionPattern);
+  if (!continuedTokenMatch) {
+    return null;
+  }
+
+  const fileToken = findPreviousBulletFileToken(document, line - 1);
+  if (!fileToken) {
+    return null;
+  }
+
+  const rawInside = continuedTokenMatch[1];
+  const segmentRaw = rawInside.includes(",") ? rawInside.split(",").pop() : rawInside;
+  const tokenPrefix = segmentRaw.trim();
+  const leadingWhitespace = segmentRaw.length - segmentRaw.trimStart().length;
+  const replacementStart = cursorCharacter - segmentRaw.length + leadingWhitespace;
+  return { fileToken, tokenPrefix, replacementStart };
+};
+
 const findFileUriFromToken = (document, fileToken) => {
   if (!fileToken) {
     return Promise.resolve(null);
@@ -281,34 +376,28 @@ const collectTokenCandidates = (fileUri) => {
 const createDefinitionProvider = () => ({
   provideDefinition(document, position) {
     const lineText = document.lineAt(position.line).text;
-    const bulletMatch = lineText.match(bulletLinePattern);
-    if (!bulletMatch) {
+    const directFileToken = getBulletFileToken(lineText);
+    const fileStart = directFileToken ? lineText.indexOf(directFileToken) : -1;
+    const fileEnd = fileStart >= 0 && directFileToken ? fileStart + directFileToken.length : -1;
+    const isInFilename = !!directFileToken
+      && position.character >= fileStart
+      && position.character < fileEnd;
+    const tokenAtCursor = getTokenAtCursor(lineText, position.character);
+    const fileToken = findFileTokenInContext(document, position.line, lineText);
+    if (!fileToken || (!isInFilename && !tokenAtCursor)) {
       return null;
     }
-
-    const fileToken = bulletMatch[1];
-    const token = bulletMatch[2];
-    const fileStart = lineText.indexOf(fileToken);
-    const fileEnd = fileStart + fileToken.length;
-    const isInFilename = position.character >= fileStart && position.character <= fileEnd;
 
     return findFileUriFromToken(document, fileToken).then(fileUri => {
       if (!fileUri) {
         return null;
       }
 
-      if (isInFilename || !token) {
+      if (isInFilename || !tokenAtCursor) {
         return new vscode.Location(fileUri, new vscode.Position(0, 0));
       }
 
-      const tokenStart = lineText.indexOf(token, fileEnd);
-      const tokenEnd = tokenStart + token.length;
-      const isInToken = position.character >= tokenStart && position.character <= tokenEnd;
-      if (!isInToken) {
-        return null;
-      }
-
-      return findSymbolLocationInFile(fileUri, token);
+      return findSymbolLocationInFile(fileUri, tokenAtCursor);
     });
   }
 });
@@ -346,23 +435,27 @@ const createCompletionProvider = () => ({
       });
     }
 
-    const tokenMatch = beforeCursor.match(tokenCompletionPattern);
-    if (!tokenMatch) {
+    const tokenContext = getTokenCompletionContext(
+      document,
+      position.line,
+      beforeCursor,
+      position.character
+    );
+    if (!tokenContext) {
       return [];
     }
 
-    const fileToken = tokenMatch[1];
-    const tokenPrefix = tokenMatch[2];
+    const fileToken = tokenContext.fileToken;
+    const tokenPrefix = tokenContext.tokenPrefix;
     return findFileUriFromToken(document, fileToken).then(fileUri => {
       if (!fileUri) {
         return [];
       }
 
       return collectTokenCandidates(fileUri).then(tokens => {
-        const replacementStart = position.character - tokenPrefix.length;
         const replacementRange = new vscode.Range(
           position.line,
-          replacementStart,
+          tokenContext.replacementStart,
           position.line,
           position.character
         );

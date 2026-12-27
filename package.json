@@ -106,7 +106,7 @@
   "devDependencies": {
     "@types/vscode": "1.80.0",
     "@vscode/test-electron": "^2.5.2",
-    "eslint": "^8.57.1"
+    "eslint": "^10.16.0"
   },
   "dependencies": {
     "dayjs": "^1.11.23"
